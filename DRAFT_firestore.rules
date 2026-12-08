@@ -1,0 +1,285 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/villa-paradise-admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'thirdxoxo@gmail.com'
+      );
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 3 && val.size() <= 160 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidSpace(data) {
+      return data.keys().hasAll([
+          'venueId', 'slug', 'name', 'category', 'tagline', 'description',
+          'capacitySeated', 'capacityCocktail', 'areaSqm', 'baseRateUsd',
+          'imageUrl', 'amenities', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'venueId', 'slug', 'name', 'category', 'tagline', 'description',
+          'capacitySeated', 'capacityCocktail', 'areaSqm', 'baseRateUsd',
+          'imageUrl', 'amenities', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.venueId is string && data.venueId == 'villa-paradise' &&
+        data.slug is string && data.slug.size() >= 15 && data.slug.size() <= 100 && data.slug.matches('^villa-paradise-[a-z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 3 && data.name.size() <= 80 &&
+        data.category in ['Pavilion', 'Garden', 'Conservatory', 'Terrace', 'Estate'] &&
+        data.tagline is string && data.tagline.size() >= 5 && data.tagline.size() <= 140 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 1200 &&
+        data.capacitySeated is int && data.capacitySeated >= 1 && data.capacitySeated <= 2000 &&
+        data.capacityCocktail is int && data.capacityCocktail >= 1 && data.capacityCocktail <= 3000 &&
+        data.areaSqm is int && data.areaSqm >= 10 && data.areaSqm <= 50000 &&
+        (data.baseRateUsd is int || data.baseRateUsd is float) && data.baseRateUsd >= 0 && data.baseRateUsd <= 1000000 &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 240 &&
+        data.amenities is list && data.amenities.size() >= 1 && data.amenities.size() <= 10 && data.amenities[0] is string &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'venueId', 'spaceId', 'spaceName', 'userId', 'guestName', 'guestEmail',
+          'eventType', 'eventDate', 'guestCount', 'packageTier', 'estimatedTotalUsd',
+          'notes', 'adminNotes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'venueId', 'spaceId', 'spaceName', 'userId', 'guestName', 'guestEmail',
+          'eventType', 'eventDate', 'guestCount', 'packageTier', 'estimatedTotalUsd',
+          'notes', 'adminNotes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.venueId is string && data.venueId == 'villa-paradise' &&
+        isValidId(data.spaceId) &&
+        data.spaceName is string && data.spaceName.size() >= 2 && data.spaceName.size() <= 80 &&
+        isValidId(data.userId) &&
+        data.guestName is string && data.guestName.size() >= 2 && data.guestName.size() <= 100 &&
+        isValidEmail(data.guestEmail) &&
+        data.eventType in ['Wedding', 'Gala Dinner', 'Corporate Retreat', 'Private Celebration', 'Editorial Shoot'] &&
+        isValidDateStr(data.eventDate) &&
+        data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 3000 &&
+        data.packageTier in ['Essential', 'Signature', 'Full Estate'] &&
+        (data.estimatedTotalUsd is int || data.estimatedTotalUsd is float) && data.estimatedTotalUsd >= 0 && data.estimatedTotalUsd <= 2000000 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.adminNotes is string && data.adminNotes.size() <= 1000 &&
+        data.status in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'venueId', 'userId', 'name', 'email', 'phone',
+          'preferredDate', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'venueId', 'userId', 'name', 'email', 'phone',
+          'preferredDate', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.venueId is string && data.venueId == 'villa-paradise' &&
+        isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        isValidEmail(data.email) &&
+        data.phone is string && data.phone.size() <= 40 &&
+        isValidDateStr(data.preferredDate) &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1200 &&
+        data.status in ['new', 'reviewed', 'scheduled', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'venueId', 'userId', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'venueId', 'userId', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.venueId is string && data.venueId == 'villa-paradise' &&
+        isValidId(data.userId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidEmail(data.email) &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.role in ['guest', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['venueId', 'uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['venueId', 'uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.venueId is string && data.venueId == 'villa-paradise' &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Publicly browsable Villa Paradise architectural spaces (drafts hidden to non-admins)
+    match /villa-paradise-spaces/{spaceId} {
+      allow get: if isValidId(spaceId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(spaceId) &&
+        isValidSpace(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(spaceId) &&
+        isValidSpace(incoming()) &&
+        incoming().venueId == existing().venueId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'name', 'category', 'tagline', 'description',
+          'capacitySeated', 'capacityCocktail', 'areaSqm', 'baseRateUsd',
+          'imageUrl', 'amenities', 'published', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(spaceId);
+    }
+
+    // Event Bookings (PII isolated to owner & admin; state machine enforced)
+    match /villa-paradise-bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/villa-paradise-spaces/$(incoming().spaceId));
+      allow update: if isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().venueId == existing().venueId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'adminNotes', 'eventDate', 'guestCount', 'packageTier', 'estimatedTotalUsd', 'updatedAt'
+          ])) ||
+          (existing().userId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // Concierge & Tour Inquiries (PII isolated to owner & admin)
+    match /villa-paradise-inquiries/{inquiryId} {
+      allow get: if isSignedIn() && isValidId(inquiryId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().venueId == existing().venueId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // User Profiles (PII strictly restricted to owner or admin; role self-escalation blocked)
+    match /villa-paradise-users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUser(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().role == 'guest' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().venueId == existing().venueId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (userId == request.auth.uid &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Trusted Admins RBAC Registry
+    match /villa-paradise-admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdmin(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+  }
+}

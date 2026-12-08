@@ -1,0 +1,6 @@
+{
+  "name": "Villa Paradise",
+  "description": "Private coastal estate venue, architectural event spaces, reservations, and concierge administration for Villa Paradise.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
